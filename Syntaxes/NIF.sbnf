@@ -9,7 +9,7 @@ HEXCHAR = '[0-9A-F]'
 ESCAPE = '\\(?:#[HEXCHAR]#[HEXCHAR]|#[SHORTCHAR])'
 STR_END = '[\s()@~#]'
 EMPTY = `.`
-IDENTIFIER_START = '(?:[_A-Za-z\x80-\xFF]|#[ESCAPE])'
+IDENTIFIER_START = '(?:[_A-Za-z\x80-\xFF]|(#[ESCAPE]))'
 IDENTIFIER_CHAR = '#[IDENTIFIER_START]|\d'
 IDENTIFIER = '#[IDENTIFIER_START](?:#[IDENTIFIER_CHAR])*'
 SYMBOL = '#[IDENTIFIER_START](?:#[IDENTIFIER_CHAR]|\.)*'
@@ -18,7 +18,7 @@ DEC_DIGIT  = '\d'
 HEX_DIGIT  = '[0-9A-Fa-f]'
 OCT_DIGIT  = '[0-7]'
 BIN_DIGIT  = '[0-1]'
-DIGITS[digit]  = '#[digit](_?#[digit])*'
+DIGITS[digit]  = '#[digit](?:_?#[digit])*'
 DEC_DIGITS = DIGITS[DEC_DIGIT]
 HEX_DIGITS = DIGITS[HEX_DIGIT]
 OCT_DIGITS = DIGITS[OCT_DIGIT]
@@ -34,18 +34,18 @@ CHAR_LITERAL = '\'(?:(#[ESCAPE])|#[VISIBLE_CHARACTER])\''
 
 main: line-node | compound-node;
 
-line-node: tag-head node* '\n';
+line-node: tag-head (~node | '\S'{invalid.illegal})* ~'\n';
 
 node: atom | compound-node;
 
-suffix: line-info? comment?;
+suffix: ~line-info ~comment ;
 
 atom:
   (
     EMPTY{constant.language}
+  | SYMBOL_DEF{entity.name.variable}
   | auto-string
   | SYMBOL
-  | SYMBOL_DEF{entity.name.variable}
   | NUMBER{meta.number constant.numeric}
   | CHAR_LITERAL{0: constant.character, 1: constant.character.escape}
   | string-literal
@@ -61,43 +61,24 @@ compound-node{meta.group}:
   ~`)`{punctuation.definition.group.end}
 ;
 
-filename: ','{punctuation.separator.comma}
-(~ESCAPE)*
-~'(?=#[ILLEGAL_CHARS]|\s)'
+filename:
+  ','
+  (~ESCAPE)*
+  ~'(?=#[ILLEGAL_CHARS]|\s)'
+  | ''
 ;
 
-line-info:
-  '(?![~@])'
-  |
-  (
-  '(?:(@)(~)?|(~))(#[B62DIGIT]+)(,)(~)?(#[B62DIGIT]+)'{
-    1: punctuation.definition.line-infos,
-    2: keyword.operator,
-    3: keyword.operator,
-    4: constant.numeric,
-    5: punctuation.separator.comma,
-    6: keyword.operator,
-    7: constant.numeric,
-    8: keyword.operator,
-    9: constant.numeric
-  }
-  | '(?:(@)(,)?(~)?|(~))(#[B62DIGIT]+)'{
-    1: punctuation.definition.line-infos,
-    2: punctuation.separator.comma,
-    3: keyword.operator,
-    4: keyword.operator,
-    5: constant.numeric
-  }
-  )
-  filename?
+line-info{comment.line}:
+  '(?:@~?|~)#[B62DIGIT]+,~?#[B62DIGIT]+|(?:@,?~?|~)#[B62DIGIT]+'
+    ~filename
+  | ''
 ;
 
-comment{comment.line.number-sign}:
-  '(?!#)'
-  |
-  `#`{punctuation.definition.comment.begin}
+comment{comment.line}:
+  `#`
   (~ILLEGAL_CHARS['#']{invalid.illegal})*
-  ~'#'{punctuation.definition.comment.end}
+  ~'#'
+  | ''
 ;
 
 node-kind:
@@ -105,19 +86,18 @@ node-kind:
   '\.#[IDENTIFIER]'{keyword.other.directive}
 ;
 
-string-literal:
-  `"`{meta.string string.quoted.double punctuation.definition.string.begin}
-  string-literal-inner
-;
-
-string-literal-inner{meta.string string.quoted.double}:
+string-literal{meta.string string.quoted.double}:
+  `"`{punctuation.definition.string.begin}
   (~(ESCAPE{constant.character.escape}
   | ILLEGAL_CHARS['"#:']{invalid.illegal}))*
   ~'"'{punctuation.definition.string.end}
 ;
 
 auto-string{meta.string string.unquoted}:
-  '(?:#[NUMBER]|#[SYMBOL])[-/:]|[/:]'
+  '(?:#[NUMBER]|#[SYMBOL])[-/:]|[/:]'{
+    1: constant.character.escape,
+    2: constant.character.escape
+  }
   (~ESCAPE{constant.character.escape})*
   ~'(?=#[STR_END])'
 ;
